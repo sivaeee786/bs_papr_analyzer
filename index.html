@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAPR Log Spectrum Analyzer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0a0f;
+    color: #c0c8d8;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #topbar {
+    background: #11141c;
+    border-bottom: 1px solid #1e2433;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #topbar h1 { font-size: 14px; color: #7eb8f7; letter-spacing: 1px; white-space: nowrap; }
+
+  .btn {
+    background: #1c2235;
+    border: 1px solid #2e3a55;
+    color: #a0b8d8;
+    padding: 5px 12px;
+    border-radius: 3px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 12px;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #253050; }
+  .btn.active { background: #1a3a22; border-color: #3a8a4a; color: #66dd88; }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  #fileInput { display: none; }
+  #loadBtn { background: #182a44; border-color: #3366aa; color: #88bbee; }
+  #loadBtn:hover { background: #1e3655; }
+
+  .sep { width: 1px; height: 22px; background: #1e2433; flex-shrink: 0; }
+
+  #speedSlider {
+    -webkit-appearance: none;
+    width: 80px; height: 4px;
+    background: #1e2a40; border-radius: 2px; outline: none; cursor: pointer;
+  }
+  #speedSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #4488cc; cursor: pointer;
+  }
+
+  #frameInfo { margin-left: auto; font-size: 11px; color: #506080; white-space: nowrap; }
+  #frameInfo span { color: #88aacc; }
+
+  #legend { display: flex; gap: 14px; align-items: center; }
+  .leg-item { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .leg-dot { width: 18px; height: 3px; border-radius: 1px; }
+  .leg-label { font-size: 11px; }
+
+  #main { flex: 1; display: flex; min-height: 0; }
+
+  #yAxisPanel {
+    width: 50px; background: #0d1018;
+    border-right: 1px solid #1a2030; position: relative; flex-shrink: 0;
+  }
+  #yAxisCanvas { display: block; }
+
+  #plotWrap { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #canvasWrap { flex: 1; position: relative; min-height: 0; background: #080c12; }
+  #plotCanvas { display: block; width: 100%; height: 100%; }
+
+  #xAxisPanel { height: 36px; background: #0d1018; border-top: 1px solid #1a2030; }
+  #xAxisCanvas { display: block; }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    width: 215px; background: #0d1018; border-left: 1px solid #1a2030;
+    display: flex; flex-direction: column; padding: 8px 7px; gap: 8px;
+    flex-shrink: 0; overflow-y: auto;
+  }
+  .sidebar-section { border: 1px solid #1a2030; border-radius: 4px; padding: 7px; }
+  .sidebar-title {
+    font-size: 10px; color: #4a6080; letter-spacing: 1px;
+    margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+  .stat-key { color: #506080; font-size: 11px; }
+  .stat-val { color: #80aadd; font-size: 11px; font-weight: bold; }
+  .stat-val.hot { color: #ff6655; }
+
+  .range-ctrl { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+  .range-ctrl label { color: #506080; font-size: 11px; width: 30px; }
+  .range-ctrl input[type=number] {
+    flex: 1; background: #111820; border: 1px solid #1e2a3a;
+    color: #88aacc; font-family: inherit; font-size: 11px;
+    padding: 2px 4px; border-radius: 2px;
+  }
+  .range-ctrl select {
+    flex: 1; background: #111820; border: 1px solid #1e2a3a;
+    color: #88aacc; font-family: inherit; font-size: 11px;
+    padding: 2px 2px; border-radius: 2px;
+  }
+
+  /* ── Marker panel ── */
+  #markerSection { border: 1px solid #2a3a22; border-radius: 4px; padding: 7px; }
+  #markerSection .sidebar-title { color: #5a9060; }
+
+  .marker-row {
+    border: 1px solid #1e2a20;
+    border-radius: 3px;
+    padding: 5px 6px;
+    margin-bottom: 5px;
+    position: relative;
+  }
+  .marker-row.empty { opacity: 0.35; border-style: dashed; }
+  .marker-header {
+    display: flex; align-items: center; gap: 5px; margin-bottom: 3px;
+  }
+  .marker-badge {
+    width: 18px; height: 18px; border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: bold; flex-shrink: 0;
+    color: #000;
+  }
+  .marker-freq { font-size: 10px; flex: 1; }
+  .marker-del {
+    background: none; border: none; color: #556070; cursor: pointer;
+    font-size: 13px; padding: 0 2px; line-height: 1;
+    font-family: inherit;
+  }
+  .marker-del:hover { color: #ff6655; }
+  .marker-detail { display: flex; justify-content: space-between; font-size: 10px; color: #506070; }
+  .marker-detail span { }
+  .marker-detail b { font-weight: bold; }
+
+  /* Delta row */
+  #deltaSection {
+    border-top: 1px solid #1e2a20; margin-top: 4px; padding-top: 4px;
+  }
+  .delta-title { font-size: 10px; color: #4a6050; letter-spacing: 1px; margin-bottom: 3px; }
+  .delta-row { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 2px; }
+  .delta-key { color: #506060; }
+  .delta-val { color: #aaddaa; font-weight: bold; }
+
+  /* Marker mode cursor */
+  #plotCanvas.marker-mode { cursor: crosshair; }
+
+  #statusbar {
+    background: #0d1018; border-top: 1px solid #1a2030;
+    padding: 3px 14px; font-size: 10px; color: #405060;
+    display: flex; gap: 20px;
+  }
+  #statusbar span { color: #607080; }
+
+  #dropzone {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: #3a4a60; font-size: 15px; pointer-events: none;
+  }
+  #dropzone.hidden { display: none; }
+  #dropzone .icon { font-size: 40px; margin-bottom: 10px; opacity: 0.4; }
+
+  #cursorReadout {
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+    background: rgba(10,15,25,0.92); border: 1px solid #2a3a55;
+    border-radius: 3px; padding: 4px 10px; font-size: 11px; color: #80aacc;
+    pointer-events: none; display: none; white-space: nowrap;
+  }
+
+  /* Marker tooltip on canvas */
+  #markerTooltip {
+    position: absolute;
+    background: rgba(8,14,22,0.96); border: 1px solid #3a4a30;
+    border-radius: 4px; padding: 6px 10px; font-size: 11px;
+    pointer-events: none; display: none; min-width: 160px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+
+  #scrubWrap { padding: 0; }
+  #scrubber {
+    -webkit-appearance: none; width: 100%; height: 4px;
+    background: #1a2535; border-radius: 0; outline: none; cursor: pointer; display: block;
+  }
+  #scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 10px; height: 10px;
+    border-radius: 50%; background: #22aaff; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>&#9641; PAPR SPECTRUM ANALYZER</h1>
+  <input type="file" id="fileInput" accept=".txt,.log">
+  <button class="btn" id="loadBtn" onclick="document.getElementById('fileInput').click()">&#128194; Load File</button>
+
+  <div class="sep"></div>
+
+  <button class="btn" id="playBtn" disabled>&#9654; Play</button>
+  <button class="btn" id="pauseBtn" disabled>&#9646;&#9646; Pause</button>
+  <button class="btn" id="resetBtn" disabled>&#10227; Reset</button>
+  <button class="btn" id="stepBtn" disabled>&#9654;&#9646; Step</button>
+
+  <div class="sep"></div>
+
+  <span style="font-size:11px;color:#6080a0;">Speed:</span>
+  <input type="range" id="speedSlider" min="1" max="30" value="5">
+  <span id="speedVal" style="font-size:11px;color:#7090b0;width:28px;">5x</span>
+
+  <div class="sep"></div>
+
+  <div id="legend">
+    <div class="leg-item" id="toggleLive" title="Toggle Live (L)">
+      <div class="leg-dot" style="background:#22aaff;"></div>
+      <span class="leg-label" style="color:#22aaff;">LIVE</span>
+    </div>
+    <div class="leg-item" id="toggleMaxhold" title="Toggle Max Hold (H)">
+      <div class="leg-dot" style="background:#ff6622;"></div>
+      <span class="leg-label" style="color:#ff6622;">MAX HOLD</span>
+    </div>
+    <button class="btn" id="clearMaxBtn" disabled style="font-size:11px;padding:3px 9px;">Clear Max</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Marker controls -->
+  <button class="btn" id="markerModeBtn" title="Enable marker placement mode (click plot to place markers)">&#9961; Markers</button>
+  <button class="btn" id="clearMarkersBtn" style="font-size:11px;padding:3px 9px;" title="Clear all markers">Clear Mkrs</button>
+
+  <div id="frameInfo">Frame: <span id="frameNum">—</span> / <span id="totalFrames">—</span> &nbsp;|&nbsp; <span id="frameTime">—</span></div>
+</div>
+
+<div id="main">
+  <div id="yAxisPanel"><canvas id="yAxisCanvas"></canvas></div>
+
+  <div id="plotWrap">
+    <div id="canvasWrap">
+      <canvas id="plotCanvas"></canvas>
+      <div id="dropzone">
+        <div class="icon">&#128190;</div>
+        Load a PAPR log file to begin<br>
+        <span style="font-size:12px;opacity:0.5;margin-top:6px;">(drag &amp; drop or click Load File)</span>
+      </div>
+      <div id="cursorReadout"></div>
+      <div id="markerTooltip"></div>
+    </div>
+    <div id="scrubWrap" style="background:#0d1018;border-top:1px solid #1a2030;">
+      <input type="range" id="scrubber" min="0" value="0" step="1" disabled>
+    </div>
+    <div id="xAxisPanel"><canvas id="xAxisCanvas"></canvas></div>
+  </div>
+
+  <div id="sidebar">
+    <!-- Markers section (top) -->
+    <div id="markerSection" class="sidebar-section">
+      <div class="sidebar-title">
+        <span>MARKERS</span>
+        <span style="font-size:9px;color:#3a5040;">click plot to place</span>
+      </div>
+      <div id="markerList">
+        <!-- populated by JS -->
+      </div>
+      <div id="deltaSection" style="display:none;">
+        <div class="delta-title">&#916; M1 → M2</div>
+        <div class="delta-row"><span class="delta-key">&#916;Freq</span><span class="delta-val" id="deltaFreq">—</span></div>
+        <div class="delta-row"><span class="delta-key">&#916;Live</span><span class="delta-val" id="deltaLive">—</span></div>
+        <div class="delta-row"><span class="delta-key">&#916;MaxH</span><span class="delta-val" id="deltaMaxH">—</span></div>
+      </div>
+    </div>
+
+    <!-- Frequency settings -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>FREQUENCY AXIS</span></div>
+      <div class="range-ctrl">
+        <label title="Center frequency">CF</label>
+        <input type="number" id="cfInput" value="0" step="0.001">
+        <span style="font-size:10px;color:#405060;">MHz</span>
+      </div>
+      <div class="range-ctrl">
+        <label title="Spacing per bin">RBW</label>
+        <input type="number" id="rbwInput" value="1" step="0.001" min="0.0001">
+        <select id="rbwUnit" style="max-width:44px;">
+          <option value="1">MHz</option>
+          <option value="0.001">kHz</option>
+          <option value="0.000001">Hz</option>
+        </select>
+      </div>
+      <button class="btn" id="applyFreqBtn" style="width:100%;font-size:11px;margin-top:4px;">Apply</button>
+      <div class="stat-row" style="margin-top:5px;">
+        <span class="stat-key">Start</span><span class="stat-val" id="freqStart" style="font-size:10px;">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-key">Stop</span><span class="stat-val" id="freqStop" style="font-size:10px;">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-key">Span</span><span class="stat-val" id="freqSpan" style="font-size:10px;">—</span>
+      </div>
+    </div>
+
+    <!-- Y range -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>Y RANGE (dBm)</span></div>
+      <div class="range-ctrl">
+        <label>Max</label><input type="number" id="yMax" value="0">
+      </div>
+      <div class="range-ctrl">
+        <label>Min</label><input type="number" id="yMin" value="-140">
+      </div>
+      <button class="btn" id="autoScaleBtn" style="width:100%;font-size:11px;margin-top:4px;">Auto Scale</button>
+    </div>
+
+    <!-- Live stats -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>LIVE STATS</span></div>
+      <div class="stat-row"><span class="stat-key">Peak</span><span class="stat-val" id="statLivePeak">—</span></div>
+      <div class="stat-row"><span class="stat-key">@ Freq</span><span class="stat-val" id="statLivePeakFreq" style="font-size:10px;">—</span></div>
+      <div class="stat-row"><span class="stat-key">Mean</span><span class="stat-val" id="statLiveMean">—</span></div>
+      <div class="stat-row"><span class="stat-key">Min</span><span class="stat-val" id="statLiveMin">—</span></div>
+    </div>
+
+    <!-- Max hold stats -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>MAX HOLD STATS</span></div>
+      <div class="stat-row"><span class="stat-key">Peak</span><span class="stat-val hot" id="statMhPeak">—</span></div>
+      <div class="stat-row"><span class="stat-key">@ Freq</span><span class="stat-val hot" id="statMhPeakFreq" style="font-size:10px;">—</span></div>
+      <div class="stat-row"><span class="stat-key">Mean</span><span class="stat-val" id="statMhMean">—</span></div>
+    </div>
+
+    <!-- File info -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>FILE INFO</span></div>
+      <div class="stat-row"><span class="stat-key">Frames</span><span class="stat-val" id="infoFrames">—</span></div>
+      <div class="stat-row"><span class="stat-key">Bins</span><span class="stat-val" id="infoBins">—</span></div>
+      <div class="stat-row"><span class="stat-key">FN Range</span><span class="stat-val" id="infoFnRange" style="font-size:10px;">—</span></div>
+    </div>
+
+    <!-- Cursor -->
+    <div class="sidebar-section">
+      <div class="sidebar-title"><span>CURSOR</span></div>
+      <div class="stat-row"><span class="stat-key">Bin</span><span class="stat-val" id="curBin">—</span></div>
+      <div class="stat-row"><span class="stat-key">Freq</span><span class="stat-val" id="curFreq" style="font-size:10px;">—</span></div>
+      <div class="stat-row"><span class="stat-key">Live</span><span class="stat-val" id="curLive">—</span></div>
+      <div class="stat-row"><span class="stat-key">MaxH</span><span class="stat-val hot" id="curMaxH">—</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="statusbar">
+  <span>PAPR Spectrum Analyzer</span>
+  <span id="sbStatus">Ready — load a file</span>
+</div>
+
+<script>
+// ════════════════════════════════════════
+//  Constants & State
+// ════════════════════════════════════════
+const LIVE_COLOR    = '#22aaff';
+const MAXHOLD_COLOR = '#ff6622';
+const LIVE_FILL     = 'rgba(34,170,255,0.08)';
+const MAXHOLD_FILL  = 'rgba(255,102,34,0.07)';
+const GRID_COLOR    = '#121c28';
+
+// 4 marker slots — distinct colors
+const MARKER_COLORS = ['#ffdd00','#ff44cc','#00ffcc','#88ff44'];
+const MARKER_NAMES  = ['M1','M2','M3','M4'];
+
+let frames = [];
+let maxHold = [];
+let currentFrame = 0;
+let playing = false;
+let showLive = true;
+let showMaxhold = true;
+let animId = null;
+let lastDrawTime = 0;
+let yMin = -140, yMax = 0;
+
+// Frequency axis (MHz)
+let centerFreqMHz = 0;
+let rbwMHz = 1;
+
+// Markers: each slot is null or { bin: number }
+let markers = [null, null, null, null];
+let markerMode = false;
+let nextSlot = 0;           // which slot to fill on next click
+let draggingIdx = -1;       // index of marker being dragged (-1 = none)
+
+// ════════════════════════════════════════
+//  Canvas refs
+// ════════════════════════════════════════
+const plotCanvas  = document.getElementById('plotCanvas');
+const yAxisCanvas = document.getElementById('yAxisCanvas');
+const xAxisCanvas = document.getElementById('xAxisCanvas');
+const ctx  = plotCanvas.getContext('2d');
+const yCtx = yAxisCanvas.getContext('2d');
+const xCtx = xAxisCanvas.getContext('2d');
+
+// ════════════════════════════════════════
+//  Frequency helpers
+// ════════════════════════════════════════
+function numBins() { return frames.length ? frames[0].data.length : 128; }
+function binToFreq(bin) {
+  return centerFreqMHz + (bin - (numBins() - 1) / 2) * rbwMHz;
+}
+function freqToBin(fMHz) {
+  return (numBins() - 1) / 2 + (fMHz - centerFreqMHz) / rbwMHz;
+}
+function startFreq() { return binToFreq(0); }
+function stopFreq()  { return binToFreq(numBins() - 1); }
+function spanFreq()  { return stopFreq() - startFreq(); }
+
+function fmtFreq(mhz) {
+  const abs = Math.abs(mhz);
+  if (abs === 0) return '0 MHz';
+  if (abs >= 1000)  return (mhz / 1000).toFixed(4) + ' GHz';
+  if (abs >= 1)     return mhz.toFixed(4) + ' MHz';
+  if (abs >= 0.001) return (mhz * 1000).toFixed(4) + ' kHz';
+  return (mhz * 1e6).toFixed(2) + ' Hz';
+}
+function fmtFreqDelta(mhz) {
+  const s = mhz >= 0 ? '+' : '';
+  return s + fmtFreq(mhz);
+}
+
+function updateFreqLabels() {
+  document.getElementById('freqStart').textContent = fmtFreq(startFreq());
+  document.getElementById('freqStop').textContent  = fmtFreq(stopFreq());
+  document.getElementById('freqSpan').textContent  = fmtFreq(spanFreq());
+}
+
+// ════════════════════════════════════════
+//  Parse PAPR log
+// ════════════════════════════════════════
+function parseFile(text) {
+  frames = [];
+  const lines = text.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const hdr = lines[i].trim();
+    if (!hdr) { i++; continue; }
+    const m = hdr.match(/(\S+\s+\S+)\s+FN:(\d+)\s+dataLen:(\d+)/);
+    if (!m) { i++; continue; }
+    const time = m[1], fn = parseInt(m[2]), len = parseInt(m[3]);
+    i++;
+    let vals = [];
+    while (i < lines.length && vals.length < len) {
+      for (const p of lines[i].trim().split(/\s+/)) {
+        const n = parseFloat(p);
+        if (!isNaN(n)) { vals.push(n); if (vals.length >= len) break; }
+      }
+      i++;
+    }
+    if (vals.length === len) frames.push({ time, fn, data: vals });
+  }
+  return frames.length > 0;
+}
+
+// ════════════════════════════════════════
+//  File loading
+// ════════════════════════════════════════
+document.getElementById('fileInput').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    if (parseFile(ev.target.result)) initAnalyzer(file.name);
+    else setStatus('ERROR: Could not parse file');
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+document.getElementById('canvasWrap').addEventListener('dragover', e => e.preventDefault());
+document.getElementById('canvasWrap').addEventListener('drop', e => {
+  e.preventDefault();
+  const file = e.dataTransfer.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => { if (parseFile(ev.target.result)) initAnalyzer(file.name); };
+  reader.readAsText(file);
+});
+
+function initAnalyzer(name) {
+  currentFrame = 0; playing = false;
+  maxHold = new Array(frames[0].data.length).fill(-Infinity);
+  markers = [null, null, null, null]; nextSlot = 0;
+
+  document.getElementById('dropzone').classList.add('hidden');
+  ['playBtn','pauseBtn','resetBtn','stepBtn','clearMaxBtn'].forEach(id =>
+    document.getElementById(id).disabled = false
+  );
+  const scrub = document.getElementById('scrubber');
+  scrub.max = frames.length - 1; scrub.value = 0; scrub.disabled = false;
+
+  document.getElementById('totalFrames').textContent = frames.length;
+  document.getElementById('infoFrames').textContent  = frames.length;
+  document.getElementById('infoBins').textContent    = frames[0].data.length;
+  document.getElementById('infoFnRange').textContent =
+    'FN ' + frames[0].fn + ' → ' + frames[frames.length-1].fn;
+
+  let allMin = Infinity, allMax = -Infinity;
+  for (const f of frames) for (const v of f.data) {
+    if (v < allMin) allMin = v; if (v > allMax) allMax = v;
+  }
+  yMin = Math.floor(allMin / 10) * 10 - 10;
+  yMax = Math.ceil(allMax / 10) * 10 + 10;
+  document.getElementById('yMin').value = yMin;
+  document.getElementById('yMax').value = yMax;
+
+  updateFreqLabels();
+  buildMarkerPanel();
+  resizeAll();
+  renderFrame(0);
+  setStatus('Loaded: ' + (name||'file') + ' — ' + frames.length + ' frames, ' + frames[0].data.length + ' bins | Enable Markers button then click plot to place');
+}
+
+// ════════════════════════════════════════
+//  Resize
+// ════════════════════════════════════════
+function resizeAll() {
+  const wrap = document.getElementById('canvasWrap');
+  plotCanvas.width  = wrap.clientWidth;
+  plotCanvas.height = wrap.clientHeight;
+  yAxisCanvas.width  = document.getElementById('yAxisPanel').clientWidth;
+  yAxisCanvas.height = wrap.clientHeight;
+  xAxisCanvas.width  = plotCanvas.width;
+  xAxisCanvas.height = document.getElementById('xAxisPanel').clientHeight;
+  drawAxes();
+  if (frames.length) renderFrame(currentFrame);
+}
+window.addEventListener('resize', resizeAll);
+
+// ════════════════════════════════════════
+//  Coordinate helpers
+// ════════════════════════════════════════
+function dbToY(db, h) { return h - ((db - yMin) / (yMax - yMin)) * h; }
+function binToX(bin, W) { return (bin / (numBins() - 1)) * W; }
+function xToBin(x, W)  { return Math.max(0, Math.min(numBins()-1, Math.round((x / W) * (numBins()-1)))); }
+
+function canvasXFromEvent(e) {
+  const rect = plotCanvas.getBoundingClientRect();
+  return (e.clientX - rect.left) * (plotCanvas.width / rect.width);
+}
+function canvasYFromEvent(e) {
+  const rect = plotCanvas.getBoundingClientRect();
+  return (e.clientY - rect.top) * (plotCanvas.height / rect.height);
+}
+
+// ════════════════════════════════════════
+//  Draw axes
+// ════════════════════════════════════════
+function pickStep(range, targetLines) {
+  const raw = range / targetLines;
+  const steps = [0.001,0.01,0.1,0.25,0.5,1,2,5,10,20,25,50,100,200,500];
+  return steps.find(s => s >= raw) || 100;
+}
+
+function drawAxes() {
+  const W = plotCanvas.width, H = plotCanvas.height;
+
+  // Y axis
+  const yW = yAxisCanvas.width, yH = yAxisCanvas.height;
+  yCtx.clearRect(0,0,yW,yH); yCtx.fillStyle='#0d1018'; yCtx.fillRect(0,0,yW,yH);
+  const dbStep = pickStep(yMax - yMin, 8);
+  const startDb = Math.ceil(yMin / dbStep) * dbStep;
+  yCtx.font = '10px Courier New'; yCtx.textAlign = 'right';
+  for (let db = startDb; db <= yMax; db += dbStep) {
+    yCtx.fillStyle = '#405060';
+    yCtx.fillText(db.toFixed(0), yW - 3, dbToY(db, yH) + 3);
+  }
+  yCtx.save(); yCtx.translate(10, yH/2); yCtx.rotate(-Math.PI/2);
+  yCtx.fillStyle='#304050'; yCtx.font='9px Courier New'; yCtx.textAlign='center';
+  yCtx.fillText('dBm',0,0); yCtx.restore();
+
+  // Plot grid
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#080c12'; ctx.fillRect(0,0,W,H);
+  for (let db = startDb; db <= yMax; db += dbStep) {
+    const y = Math.round(dbToY(db,H)) + 0.5;
+    ctx.strokeStyle = db === 0 ? '#1e2e40' : GRID_COLOR;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+
+  // V grid + X axis labels
+  const freqSpanTotal = spanFreq();
+  const freqStep = pickStep(Math.abs(freqSpanTotal), Math.floor(W/70)||6);
+  const fLo = Math.min(startFreq(),stopFreq()), fHi = Math.max(startFreq(),stopFreq());
+  const fStart = Math.ceil(fLo/freqStep)*freqStep, fEnd = Math.floor(fHi/freqStep)*freqStep;
+
+  const xW = xAxisCanvas.width, xH = xAxisCanvas.height;
+  xCtx.clearRect(0,0,xW,xH); xCtx.fillStyle='#0d1018'; xCtx.fillRect(0,0,xW,xH);
+  xCtx.font='9px Courier New'; xCtx.fillStyle='#405060';
+
+  for (let f = fStart; f <= fEnd+1e-9; f += freqStep) {
+    const bin = freqToBin(f);
+    const x = Math.round(binToX(bin,W)) + 0.5;
+    if (x < 0 || x > W) continue;
+    const isCF = Math.abs(f - centerFreqMHz) < freqStep * 0.01;
+    ctx.strokeStyle = isCF ? '#1e3050' : GRID_COLOR;
+    ctx.lineWidth = isCF ? 1 : 0.5;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+    if (isCF) { ctx.fillStyle='rgba(34,100,180,0.1)'; ctx.fillRect(x-1,0,2,H); }
+    xCtx.strokeStyle='#2a3a50'; xCtx.lineWidth=1;
+    xCtx.beginPath(); xCtx.moveTo(x,0); xCtx.lineTo(x,5); xCtx.stroke();
+    xCtx.textAlign='center';
+    xCtx.fillStyle = isCF ? '#4488cc' : '#405060';
+    xCtx.fillText(fmtFreq(f), x, xH-5);
+  }
+  xCtx.fillStyle='#304050'; xCtx.font='9px Courier New'; xCtx.textAlign='center';
+  xCtx.fillText('Frequency  (CF='+fmtFreq(centerFreqMHz)+'  RBW='+fmtFreq(rbwMHz)+'/bin)', xW/2, 13);
+}
+
+// ════════════════════════════════════════
+//  Render frame
+// ════════════════════════════════════════
+function renderFrame(idx) {
+  if (!frames.length) return;
+  const W = plotCanvas.width, H = plotCanvas.height;
+  const f = frames[idx];
+  const N = f.data.length;
+
+  for (let i = 0; i < N; i++) if (f.data[i] > maxHold[i]) maxHold[i] = f.data[i];
+
+  drawAxes();
+
+  function trace(data, color, fill) {
+    ctx.beginPath();
+    ctx.moveTo(binToX(0,W), dbToY(data[0],H));
+    for (let i = 1; i < data.length; i++) ctx.lineTo(binToX(i,W), dbToY(data[i],H));
+    ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.stroke();
+    ctx.lineTo(binToX(data.length-1,W), H);
+    ctx.lineTo(binToX(0,W), H);
+    ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+  }
+
+  if (showMaxhold && maxHold.some(isFinite)) trace(maxHold, MAXHOLD_COLOR, MAXHOLD_FILL);
+  if (showLive) trace(f.data, LIVE_COLOR, LIVE_FILL);
+
+  // CF dashed line
+  const cfBin = freqToBin(centerFreqMHz);
+  if (cfBin >= 0 && cfBin <= N-1) {
+    const cx = binToX(cfBin, W);
+    ctx.strokeStyle='rgba(80,140,220,0.35)'; ctx.lineWidth=1;
+    ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle='rgba(80,140,220,0.55)'; ctx.font='9px Courier New'; ctx.textAlign='center';
+    ctx.fillText('CF', cx, 10);
+  }
+
+  // Draw markers
+  drawMarkers(f.data, W, H);
+
+  document.getElementById('scrubber').value = idx;
+  document.getElementById('frameNum').textContent = idx+1;
+  document.getElementById('frameTime').textContent = f.time+' (FN:'+f.fn+')';
+  updateStats(f.data);
+  updateMarkerPanel(f.data);
+}
+
+// ════════════════════════════════════════
+//  Draw markers on canvas
+// ════════════════════════════════════════
+function drawMarkers(liveData, W, H) {
+  markers.forEach((m, i) => {
+    if (!m) return;
+    const color = MARKER_COLORS[i];
+    const label = MARKER_NAMES[i];
+    const x = binToX(m.bin, W);
+    const liveY = dbToY(liveData[m.bin], H);
+    const mhY   = isFinite(maxHold[m.bin]) ? dbToY(maxHold[m.bin], H) : null;
+
+    // Vertical line
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.6;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    // ── Label tag at top ──
+    ctx.font = 'bold 10px Courier New';
+    const tw = ctx.measureText(label).width;
+    const tagW = tw + 8, tagH = 16;
+    const tagX = x - tagW / 2;
+    const tagY = 14;
+    // shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(tagX - 1, tagY - 1, tagW + 2, tagH + 2);
+    // badge bg
+    ctx.fillStyle = color;
+    ctx.fillRect(tagX, tagY, tagW, tagH);
+    // label text
+    ctx.fillStyle = '#000';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x, tagY + tagH - 4);
+
+    // ── Triangle pointer below badge ──
+    ctx.beginPath();
+    ctx.moveTo(x - 5, tagY + tagH);
+    ctx.lineTo(x + 5, tagY + tagH);
+    ctx.lineTo(x, tagY + tagH + 5);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    // ── Dot on live trace ──
+    ctx.beginPath();
+    ctx.arc(x, liveY, 5, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // inner dot
+    ctx.beginPath();
+    ctx.arc(x, liveY, 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+
+    // ── Diamond on max hold trace ──
+    if (mhY !== null) {
+      const d = 5;
+      ctx.beginPath();
+      ctx.moveTo(x,    mhY - d);
+      ctx.lineTo(x + d, mhY);
+      ctx.lineTo(x,    mhY + d);
+      ctx.lineTo(x - d, mhY);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.85;
+      ctx.fill();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // ── dBm readout next to the live dot ──
+    const val = liveData[m.bin].toFixed(1);
+    ctx.font = '9px Courier New';
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.9;
+    const labelX = x + 8;
+    const labelY = liveY - 4;
+    ctx.textAlign = 'left';
+    ctx.fillText(val + ' dBm', labelX, labelY);
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  });
+}
+
+// ════════════════════════════════════════
+//  Marker sidebar panel
+// ════════════════════════════════════════
+function buildMarkerPanel() {
+  const list = document.getElementById('markerList');
+  list.innerHTML = '';
+  MARKER_NAMES.forEach((name, i) => {
+    const row = document.createElement('div');
+    row.className = 'marker-row empty';
+    row.id = 'markerRow' + i;
+    row.innerHTML = `
+      <div class="marker-header">
+        <div class="marker-badge" id="markerBadge${i}"
+             style="background:${MARKER_COLORS[i]};border:1px solid ${MARKER_COLORS[i]};">
+          ${name}
+        </div>
+        <span class="marker-freq" id="markerFreq${i}" style="color:${MARKER_COLORS[i]};">—</span>
+        <button class="marker-del" id="markerDel${i}" title="Remove ${name}">&#10005;</button>
+      </div>
+      <div class="marker-detail">
+        <span>Bin: <b id="markerBin${i}">—</b></span>
+        <span>Live: <b id="markerLive${i}" style="color:${MARKER_COLORS[i]};">—</b></span>
+        <span>MaxH: <b id="markerMH${i}" style="color:#ff8866;">—</b></span>
+      </div>`;
+    list.appendChild(row);
+    document.getElementById('markerDel' + i).addEventListener('click', () => removeMarker(i));
+  });
+}
+
+function updateMarkerPanel(liveData) {
+  let activeCount = 0;
+  markers.forEach((m, i) => {
+    const row = document.getElementById('markerRow' + i);
+    if (!m) {
+      row.className = 'marker-row empty';
+      document.getElementById('markerFreq' + i).textContent = '—';
+      document.getElementById('markerBin' + i).textContent  = '—';
+      document.getElementById('markerLive' + i).textContent = '—';
+      document.getElementById('markerMH' + i).textContent   = '—';
+      return;
+    }
+    activeCount++;
+    row.className = 'marker-row';
+    const freq = binToFreq(m.bin);
+    const live = liveData[m.bin];
+    const mh   = isFinite(maxHold[m.bin]) ? maxHold[m.bin].toFixed(1) + ' dBm' : '—';
+    document.getElementById('markerFreq' + i).textContent = fmtFreq(freq);
+    document.getElementById('markerBin' + i).textContent  = m.bin;
+    document.getElementById('markerLive' + i).textContent = live.toFixed(1) + ' dBm';
+    document.getElementById('markerMH' + i).textContent   = mh;
+  });
+
+  // Delta between M1 and M2
+  const deltaSection = document.getElementById('deltaSection');
+  if (markers[0] && markers[1] && frames.length) {
+    deltaSection.style.display = 'block';
+    const df = binToFreq(markers[1].bin) - binToFreq(markers[0].bin);
+    const dl = liveData[markers[1].bin] - liveData[markers[0].bin];
+    const dmh = (isFinite(maxHold[markers[0].bin]) && isFinite(maxHold[markers[1].bin]))
+      ? (maxHold[markers[1].bin] - maxHold[markers[0].bin]).toFixed(1) + ' dB' : '—';
+    document.getElementById('deltaFreq').textContent = fmtFreqDelta(df);
+    document.getElementById('deltaLive').textContent = (dl>=0?'+':'') + dl.toFixed(1) + ' dB';
+    document.getElementById('deltaMaxH').textContent = dmh;
+  } else {
+    deltaSection.style.display = 'none';
+  }
+}
+
+function removeMarker(i) {
+  markers[i] = null;
+  if (frames.length) renderFrame(currentFrame);
+  else buildMarkerPanel();
+  setStatus('Marker ' + MARKER_NAMES[i] + ' removed');
+}
+
+// ════════════════════════════════════════
+//  Marker mode toggle
+// ════════════════════════════════════════
+document.getElementById('markerModeBtn').addEventListener('click', () => {
+  markerMode = !markerMode;
+  const btn = document.getElementById('markerModeBtn');
+  btn.classList.toggle('active', markerMode);
+  plotCanvas.classList.toggle('marker-mode', markerMode);
+  setStatus(markerMode
+    ? 'Marker mode ON — click to place/drag markers, right-click to remove'
+    : 'Marker mode OFF');
+});
+
+document.getElementById('clearMarkersBtn').addEventListener('click', () => {
+  markers = [null,null,null,null]; nextSlot = 0;
+  if (frames.length) renderFrame(currentFrame);
+  setStatus('All markers cleared');
+});
+
+// ════════════════════════════════════════
+//  Marker mouse interaction
+// ════════════════════════════════════════
+const DRAG_THRESHOLD_PX = 12;   // pixels to snap to an existing marker
+
+function nearestMarkerIdx(cx) {
+  let best = -1, bestDist = DRAG_THRESHOLD_PX;
+  markers.forEach((m, i) => {
+    if (!m) return;
+    const mx = binToX(m.bin, plotCanvas.width);
+    const d = Math.abs(cx - mx);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  return best;
+}
+
+plotCanvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (!markerMode || !frames.length) return;
+  const cx = canvasXFromEvent(e);
+  const idx = nearestMarkerIdx(cx);
+  if (idx >= 0) { removeMarker(idx); }
+});
+
+plotCanvas.addEventListener('mousedown', e => {
+  if (!markerMode || !frames.length || e.button !== 0) return;
+  const cx = canvasXFromEvent(e);
+
+  // If near existing marker → start drag
+  const idx = nearestMarkerIdx(cx);
+  if (idx >= 0) { draggingIdx = idx; return; }
+
+  // Otherwise place new marker in next empty slot, else cycle
+  let slot = -1;
+  // prefer first empty slot
+  for (let i = 0; i < 4; i++) if (!markers[i]) { slot = i; break; }
+  // if all full, cycle nextSlot
+  if (slot < 0) { slot = nextSlot; nextSlot = (nextSlot + 1) % 4; }
+  else { nextSlot = (slot + 1) % 4; }
+
+  const bin = xToBin(cx, plotCanvas.width);
+  markers[slot] = { bin };
+  renderFrame(currentFrame);
+  setStatus('Marker ' + MARKER_NAMES[slot] + ' placed at ' + fmtFreq(binToFreq(bin)));
+});
+
+plotCanvas.addEventListener('mousemove', e => {
+  if (!frames.length) return;
+  const cx = canvasXFromEvent(e);
+  const bin = xToBin(cx, plotCanvas.width);
+
+  // Drag
+  if (draggingIdx >= 0 && markers[draggingIdx]) {
+    markers[draggingIdx].bin = bin;
+    renderFrame(currentFrame);
+    return;
+  }
+
+  // Cursor readout
+  const freq = binToFreq(bin);
+  const liveVal = frames[currentFrame].data[bin];
+  const mhVal = isFinite(maxHold[bin]) ? maxHold[bin].toFixed(1)+' dBm' : '—';
+  document.getElementById('curBin').textContent  = bin;
+  document.getElementById('curFreq').textContent = fmtFreq(freq);
+  document.getElementById('curLive').textContent = liveVal.toFixed(1)+' dBm';
+  document.getElementById('curMaxH').textContent = mhVal;
+
+  const rd = document.getElementById('cursorReadout');
+  rd.style.display = 'block';
+  rd.textContent = fmtFreq(freq)+'  |  Live: '+liveVal.toFixed(1)+' dBm  |  MaxH: '+mhVal;
+
+  // Highlight if near a marker
+  const nearIdx = nearestMarkerIdx(cx);
+  plotCanvas.style.cursor = markerMode ? (nearIdx >= 0 ? 'ew-resize' : 'crosshair') : 'default';
+});
+
+plotCanvas.addEventListener('mouseup', () => {
+  if (draggingIdx >= 0) {
+    const m = markers[draggingIdx];
+    if (m) setStatus('Marker ' + MARKER_NAMES[draggingIdx] + ' moved to ' + fmtFreq(binToFreq(m.bin)));
+    draggingIdx = -1;
+  }
+});
+plotCanvas.addEventListener('mouseleave', () => {
+  document.getElementById('cursorReadout').style.display = 'none';
+  draggingIdx = -1;
+});
+
+// ════════════════════════════════════════
+//  Frequency settings
+// ════════════════════════════════════════
+document.getElementById('applyFreqBtn').addEventListener('click', applyFreq);
+document.getElementById('cfInput').addEventListener('keydown', e => { if(e.key==='Enter') applyFreq(); });
+document.getElementById('rbwInput').addEventListener('keydown', e => { if(e.key==='Enter') applyFreq(); });
+
+function applyFreq() {
+  centerFreqMHz = parseFloat(document.getElementById('cfInput').value) || 0;
+  const rbwVal  = parseFloat(document.getElementById('rbwInput').value) || 1;
+  const rbwUnit = parseFloat(document.getElementById('rbwUnit').value);
+  rbwMHz = rbwVal * rbwUnit;
+  updateFreqLabels();
+  if (frames.length) renderFrame(currentFrame); else drawAxes();
+}
+
+// ════════════════════════════════════════
+//  Y range
+// ════════════════════════════════════════
+document.getElementById('yMin').addEventListener('change', function() {
+  yMin = parseFloat(this.value);
+  if (frames.length) renderFrame(currentFrame); else drawAxes();
+});
+document.getElementById('yMax').addEventListener('change', function() {
+  yMax = parseFloat(this.value);
+  if (frames.length) renderFrame(currentFrame); else drawAxes();
+});
+document.getElementById('autoScaleBtn').addEventListener('click', () => {
+  if (!frames.length) return;
+  let allMin=Infinity, allMax=-Infinity;
+  for (const f of frames) for (const v of f.data) { if(v<allMin) allMin=v; if(v>allMax) allMax=v; }
+  yMin = Math.floor(allMin/10)*10 - 10;
+  yMax = Math.ceil(allMax/10)*10 + 10;
+  document.getElementById('yMin').value = yMin;
+  document.getElementById('yMax').value = yMax;
+  renderFrame(currentFrame);
+});
+
+// ════════════════════════════════════════
+//  Playback
+// ════════════════════════════════════════
+function getIntervalMs() {
+  return Math.round(500 / parseInt(document.getElementById('speedSlider').value));
+}
+function playLoop(now) {
+  if (!playing) return;
+  if (now - lastDrawTime >= getIntervalMs()) {
+    lastDrawTime = now;
+    renderFrame(currentFrame);
+    currentFrame++;
+    if (currentFrame >= frames.length) {
+      currentFrame = frames.length - 1;
+      playing = false;
+      setStatus('Playback complete');
+      return;
+    }
+  }
+  animId = requestAnimationFrame(playLoop);
+}
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  if (!frames.length) return;
+  if (currentFrame >= frames.length-1) currentFrame = 0;
+  playing = true; lastDrawTime = 0;
+  animId = requestAnimationFrame(playLoop);
+  setStatus('Playing…');
+});
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  playing = false; if(animId) cancelAnimationFrame(animId);
+  setStatus('Paused at frame '+(currentFrame+1));
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  playing = false; if(animId) cancelAnimationFrame(animId);
+  currentFrame = 0;
+  maxHold = new Array(frames[0].data.length).fill(-Infinity);
+  ['statMhPeak','statMhPeakFreq','statMhMean'].forEach(id => document.getElementById(id).textContent='—');
+  renderFrame(0); setStatus('Reset');
+});
+document.getElementById('stepBtn').addEventListener('click', () => {
+  playing = false; if(animId) cancelAnimationFrame(animId);
+  if (currentFrame < frames.length-1) currentFrame++;
+  renderFrame(currentFrame);
+  setStatus('Step → frame '+(currentFrame+1));
+});
+document.getElementById('clearMaxBtn').addEventListener('click', () => {
+  if (!frames.length) return;
+  maxHold = new Array(frames[0].data.length).fill(-Infinity);
+  ['statMhPeak','statMhPeakFreq','statMhMean'].forEach(id => document.getElementById(id).textContent='—');
+  renderFrame(currentFrame); setStatus('Max Hold cleared');
+});
+document.getElementById('scrubber').addEventListener('input', function() {
+  playing = false; if(animId) cancelAnimationFrame(animId);
+  currentFrame = parseInt(this.value);
+  renderFrame(currentFrame);
+});
+document.getElementById('speedSlider').addEventListener('input', function() {
+  document.getElementById('speedVal').textContent = this.value+'x';
+});
+
+// ════════════════════════════════════════
+//  Toggle traces
+// ════════════════════════════════════════
+document.getElementById('toggleLive').addEventListener('click', () => {
+  showLive = !showLive;
+  document.getElementById('toggleLive').style.opacity = showLive ? 1 : 0.3;
+  if (frames.length) renderFrame(currentFrame);
+});
+document.getElementById('toggleMaxhold').addEventListener('click', () => {
+  showMaxhold = !showMaxhold;
+  document.getElementById('toggleMaxhold').style.opacity = showMaxhold ? 1 : 0.3;
+  if (frames.length) renderFrame(currentFrame);
+});
+
+// ════════════════════════════════════════
+//  Stats
+// ════════════════════════════════════════
+function updateStats(data) {
+  let mn=Infinity, mx=-Infinity, mxBin=0, sum=0;
+  for (let i=0; i<data.length; i++) {
+    if(data[i]<mn) mn=data[i];
+    if(data[i]>mx){mx=data[i]; mxBin=i;}
+    sum+=data[i];
+  }
+  document.getElementById('statLivePeak').textContent     = mx.toFixed(1)+' dBm';
+  document.getElementById('statLivePeakFreq').textContent = fmtFreq(binToFreq(mxBin));
+  document.getElementById('statLiveMean').textContent     = (sum/data.length).toFixed(1)+' dBm';
+  document.getElementById('statLiveMin').textContent      = mn.toFixed(1)+' dBm';
+  const fm = maxHold.filter(isFinite);
+  if (fm.length) {
+    let mhMx=-Infinity, mhBin=0;
+    maxHold.forEach((v,i) => { if(isFinite(v)&&v>mhMx){mhMx=v; mhBin=i;} });
+    document.getElementById('statMhPeak').textContent     = mhMx.toFixed(1)+' dBm';
+    document.getElementById('statMhPeakFreq').textContent = fmtFreq(binToFreq(mhBin));
+    document.getElementById('statMhMean').textContent     = (fm.reduce((a,b)=>a+b,0)/fm.length).toFixed(1)+' dBm';
+  }
+}
+
+// ════════════════════════════════════════
+//  Keyboard shortcuts
+// ════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (['INPUT','SELECT'].includes(e.target.tagName)) return;
+  switch(e.code) {
+    case 'Space':
+      e.preventDefault();
+      if(playing) document.getElementById('pauseBtn').click();
+      else document.getElementById('playBtn').click();
+      break;
+    case 'ArrowRight':
+      document.getElementById('stepBtn').click(); break;
+    case 'ArrowLeft':
+      playing=false; if(animId) cancelAnimationFrame(animId);
+      if(currentFrame>0) currentFrame--;
+      if(frames.length) renderFrame(currentFrame); break;
+    case 'KeyR': document.getElementById('resetBtn').click(); break;
+    case 'KeyM': document.getElementById('clearMaxBtn').click(); break;
+    case 'KeyL': document.getElementById('toggleLive').click(); break;
+    case 'KeyH': document.getElementById('toggleMaxhold').click(); break;
+    case 'KeyK': document.getElementById('markerModeBtn').click(); break;
+    case 'Escape':
+      if(markerMode) document.getElementById('markerModeBtn').click(); break;
+  }
+});
+
+function setStatus(msg) { document.getElementById('sbStatus').textContent = msg; }
+
+// ── Init ──
+buildMarkerPanel();
+resizeAll();
+setStatus('Ready — load a PAPR log file | Space=Play/Pause  ←/→=Step  R=Reset  M=ClearMax  L=Live  H=MaxHold  K=Markers');
+</script>
+</body>
+</html>
